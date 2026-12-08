@@ -1,0 +1,73 @@
+schemaVersion: 1
+modules:
+  - moduleId: zalava-module-speech-asr-openai
+    version: 0.1.0-alpha.1
+    displayName: OpenAI-Compatible Speech Recognition
+    description: Bounded speech-to-text recognition targeting OpenAI-compatible /v1/audio/transcriptions endpoints (OpenAI Cloud or local Speaches).
+    supportUrl: https://github.com/Zalava/zalava-module-speech-asr-openai
+    artifact:
+      groupId: org.zalava.modules
+      artifactId: zalava-module-speech-asr-openai
+      version: 0.1.0-alpha.1
+    source:
+      repository: https://github.com/Zalava/zalava-module-speech-asr-openai.git
+      license: Apache-2.0
+    build:
+      command: ["./gradlew", "check"]
+      verificationCommand: ["./gradlew", "test"]
+    compatibility:
+      zalavaRuntime: ">=1.0.0 <2.0.0"
+    configurationSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        services:
+          type: object
+          title: Speech recognition settings
+          description: Configure an OpenAI-compatible /audio/transcriptions endpoint (OpenAI Cloud or a local loopback server such as Speaches).
+          additionalProperties: false
+          properties:
+            baseUrl:
+              type: string
+              format: uri
+              title: API base URL
+              description: Base URL ending before /audio/transcriptions (HTTPS required for remote hosts; HTTP allowed only for loopback).
+              default: https://api.openai.com/v1
+            apiKeyRef:
+              type: string
+              x-secret-reference: true
+              title: API key reference
+              description: Host-managed secret reference for the Bearer API key. Optional for unauthenticated local loopback servers.
+            model:
+              type: string
+              title: Recognition model
+              description: Model identifier passed to /audio/transcriptions.
+              default: gpt-4o-mini-transcribe
+            language:
+              type: string
+              title: Default language
+              description: Optional ISO-639-1 language code hint (for example es or en).
+              default: es
+              pattern: "^[a-z]{2}(-[A-Za-z0-9]{2,8})?$"
+            prompt:
+              type: string
+              title: Recognition prompt
+              description: Optional domain vocabulary hint sent to the transcription endpoint.
+            maxBytes:
+              type: integer
+              minimum: 1
+              maximum: 26214400
+              title: Maximum audio size (bytes)
+              description: Upper bound on accepted audio bytes per recognition session (default 10 MiB, maximum 25 MiB).
+              default: 10485760
+    factories:
+      - factoryId: services
+        providerType: speech-recognition
+    services:
+      provided:
+        - serviceId: speech-recognition
+          contractVersion: "1"
+      required: []
+    operations: []
+    security:
+      permissions: [network]
