@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "moduleId": "zalava-module-speech-asr-openai",
+  "releases": [
+    {
+      "version": "0.1.0-alpha.1",
+      "releaseTag": "v0.1.0-alpha.1",
+      "artifact": {
+        "groupId": "org.zalava.modules",
+        "artifactId": "zalava-module-speech-asr-openai",
+        "version": "0.1.0-alpha.1",
+        "sha256": "7768a6b88a320ee7750ed28ffd1f5564a458c0838a4e7629d97d6e77a36c747f",
+        "type": "github-release-assets",
+        "repositoryUri": "https://github.com/Zalava/zalava-module-speech-asr-openai",
+        "releaseTag": "v0.1.0-alpha.1",
+        "assetName": "zalava-module-speech-asr-openai-0.1.0-alpha.1.jar"
+      },
+      "artifactBundle": false,
+      "source": {
+        "repository": "https://github.com/Zalava/zalava-module-speech-asr-openai.git",
+        "revision": "077db6bd24b312e01cdc29600fa7f523a006a65d",
+        "license": "Apache-2.0"
+      },
+      "compatibility": {
+        "zalavaRuntime": ">=1.0.0 <2.0.0"
+      },
+      "security": {
+        "permissions": [
+          "network"
+        ]
+      }
+    }
+  ]
+}
