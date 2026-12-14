@@ -100,7 +100,12 @@ class OpenAiSpeechRecognitionUnitTest {
     OpenAiSpeechRecognitionConfiguration blankLanguage =
         OpenAiSpeechRecognitionConfiguration.from(
             context(Map.of("language", "   ", "maxBytes", "4096"), key -> Optional.empty()));
-    assertThat(blankLanguage.language()).isEmpty();
+    assertThat(blankLanguage.language()).contains("es");
+    assertThat(
+            OpenAiSpeechRecognitionConfiguration.from(
+                    context(Map.of("language", "auto"), key -> Optional.empty()))
+                .language())
+        .isEmpty();
     assertThat(blankLanguage.maxBytes()).isEqualTo(4096L);
 
     assertThatThrownBy(

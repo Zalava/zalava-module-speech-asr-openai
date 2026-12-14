@@ -113,6 +113,70 @@ class OpenAiSpeechRecognitionZalavaModuleTest {
   }
 
   @Test
+  void sendsSpanishForMissingLanguage() {
+    assertLanguageHint(null, "es");
+  }
+
+  @Test
+  void sendsSpanishForBlankLanguage() {
+    assertLanguageHint("  ", "es");
+  }
+
+  @Test
+  void respectsExplicitSpanishLanguage() {
+    assertLanguageHint("es", "es");
+  }
+
+  @Test
+  void respectsExplicitOtherLanguage() {
+    assertLanguageHint("en", "en");
+  }
+
+  @Test
+  void omitsLanguageOnlyForExplicitAutomaticDetection() {
+    assertLanguageHint("auto", null);
+  }
+
+  @Test
+  void sendsSpanishForEmptyValue() {
+    assertLanguageHint("", "es");
+  }
+
+  private void assertLanguageHint(String configured, String expected) {
+    var observed = new AtomicReference<String>();
+    server.createContext(
+        "/v1/audio/transcriptions",
+        exchange -> {
+          observed.set(
+              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.ISO_8859_1));
+          writeJson(exchange, 200, "{\"text\":\"¿Cuánto es uno más dos?\"}");
+        });
+    Map<String, Object> settings =
+        configured == null
+            ? Map.of("baseUrl", baseUrl())
+            : Map.of("baseUrl", baseUrl(), "language", configured);
+    var configuration = ConfigFixture.empty().serviceConfiguration(MODULE_ID, settings);
+    try (var services = kit.services(configuration);
+        var session =
+            services
+                .service(SpeechRecognition.CONTRACT)
+                .open(
+                    new SpeechRecognition.Request(Set.of(WAV_16K), 1024, Duration.ofSeconds(5)))) {
+      session.acceptChunk(MINIMAL_WAV);
+      assertThat(session.endInput().text()).isEqualTo("¿Cuánto es uno más dos?");
+    }
+    String field = "name=\"language\"\r\n\r\n";
+    assertThat(observed.get()).isNotNull();
+    if (expected == null) {
+      assertThat(observed.get()).doesNotContain(field);
+      return;
+    }
+    assertThat(observed.get().contains(field + expected + "\r\n"))
+        .as("multipart language must be %s", expected)
+        .isTrue();
+  }
+
+  @Test
   void transcribesSpanishHouseholdWavFixtureWithBearerSecretAndPrompt() {
     AtomicReference<String> observedAuth = new AtomicReference<>();
     AtomicReference<String> observedContentType = new AtomicReference<>();
