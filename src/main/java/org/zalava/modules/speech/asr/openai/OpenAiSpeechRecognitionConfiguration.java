@@ -27,7 +27,8 @@ record OpenAiSpeechRecognitionConfiguration(
 
   static final String DEFAULT_BASE_URL = "https://api.openai.com/v1";
   static final String DEFAULT_MODEL = "gpt-4o-mini-transcribe";
-  static final String DEFAULT_LANGUAGE = "es";
+  static final String DEFAULT_LANGUAGE = "en";
+  static final String AUTO_LANGUAGE = "auto";
   static final long DEFAULT_MAX_BYTES = 10L * 1024 * 1024;
   static final long MAX_ALLOWED_BYTES = 25L * 1024 * 1024;
 
@@ -118,15 +119,13 @@ record OpenAiSpeechRecognitionConfiguration(
   }
 
   private static Optional<String> resolveLanguage(Map<String, Object> configuration) {
-    if (!configuration.containsKey(KEY_LANGUAGE)) {
-      return Optional.of(DEFAULT_LANGUAGE);
-    }
-    Optional<String> value = optionalBlankToEmpty(configuration, KEY_LANGUAGE);
-    if (value.isPresent() && !LANGUAGE_PATTERN.matcher(value.get()).matches()) {
+    String language = optionalBlankToEmpty(configuration, KEY_LANGUAGE).orElse(DEFAULT_LANGUAGE);
+    if (AUTO_LANGUAGE.equals(language)) return Optional.empty();
+    if (!LANGUAGE_PATTERN.matcher(language).matches()) {
       throw new SpeechException.ConfigurationException(
-          "Speech recognition language must be a valid ISO-639-1 code");
+          "Speech recognition language must be a valid ISO-639-1 code or auto");
     }
-    return value;
+    return Optional.of(language);
   }
 
   private static long resolveMaxBytes(Map<String, Object> configuration) {
