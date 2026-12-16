@@ -14,13 +14,13 @@ Official Zalava external module implementing the `speech-recognition/1` service 
 | `baseUrl` | URI | `https://api.openai.com/v1` | API base URL (`https://` required for remote hosts; `http://` allowed only for loopback) |
 | `apiKeyRef` | secret ref | *(optional)* | Host-managed secret reference sent as `Authorization: Bearer ...` |
 | `model` | string | `gpt-4o-mini-transcribe` | Recognition model identifier |
-| `language` | string | `es` | ISO-639-1 hint. Missing or blank values use Spanish. Set `auto` to omit the hint. |
+| `language` | string | `en` | ISO-639-1 hint. Missing or blank values use English. Set `auto` to omit the hint. |
 | `prompt` | string | *(optional)* | Optional vocabulary or domain prompt |
 | `maxBytes` | integer | `10485760` (10 MiB) | Maximum accepted audio payload bytes (up to `26214400`) |
 
 ### Language migration
 
-In 0.1.0-alpha.1 an explicitly blank value omitted the language hint. Starting with 0.1.0-alpha.2, use `auto` to request automatic detection. An explicit language code takes precedence over the Spanish default. A provider can still misrecognize speech even when it receives a hint.
+In 0.1.0-alpha.1 an explicitly blank value omitted the language hint. Starting with 0.1.0-alpha.2, use `auto` to request automatic detection. An explicit language code takes precedence over the English default. Set `es` for Spanish. A provider can still misrecognize speech even when it receives a hint.
 
 ## Verification
 

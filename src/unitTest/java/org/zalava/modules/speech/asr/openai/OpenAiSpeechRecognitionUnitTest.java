@@ -28,7 +28,7 @@ class OpenAiSpeechRecognitionUnitTest {
         .isEqualTo(URI.create("https://api.openai.com/v1/audio/transcriptions"));
     assertThat(fromNull.apiKey()).isEmpty();
     assertThat(fromNull.model()).isEqualTo("gpt-4o-mini-transcribe");
-    assertThat(fromNull.language()).contains("es");
+    assertThat(fromNull.language()).contains("en");
     assertThat(fromNull.prompt()).isEmpty();
     assertThat(fromNull.maxBytes()).isEqualTo(10L * 1024 * 1024);
   }
@@ -100,7 +100,7 @@ class OpenAiSpeechRecognitionUnitTest {
     OpenAiSpeechRecognitionConfiguration blankLanguage =
         OpenAiSpeechRecognitionConfiguration.from(
             context(Map.of("language", "   ", "maxBytes", "4096"), key -> Optional.empty()));
-    assertThat(blankLanguage.language()).contains("es");
+    assertThat(blankLanguage.language()).contains("en");
     assertThat(
             OpenAiSpeechRecognitionConfiguration.from(
                     context(Map.of("language", "auto"), key -> Optional.empty()))

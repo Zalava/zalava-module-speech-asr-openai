@@ -113,13 +113,13 @@ class OpenAiSpeechRecognitionZalavaModuleTest {
   }
 
   @Test
-  void sendsSpanishForMissingLanguage() {
-    assertLanguageHint(null, "es");
+  void sendsEnglishForMissingLanguage() {
+    assertLanguageHint(null, "en");
   }
 
   @Test
-  void sendsSpanishForBlankLanguage() {
-    assertLanguageHint("  ", "es");
+  void sendsEnglishForBlankLanguage() {
+    assertLanguageHint("  ", "en");
   }
 
   @Test
@@ -138,8 +138,8 @@ class OpenAiSpeechRecognitionZalavaModuleTest {
   }
 
   @Test
-  void sendsSpanishForEmptyValue() {
-    assertLanguageHint("", "es");
+  void sendsEnglishForEmptyValue() {
+    assertLanguageHint("", "en");
   }
 
   private void assertLanguageHint(String configured, String expected) {

@@ -27,7 +27,7 @@ record OpenAiSpeechRecognitionConfiguration(
 
   static final String DEFAULT_BASE_URL = "https://api.openai.com/v1";
   static final String DEFAULT_MODEL = "gpt-4o-mini-transcribe";
-  static final String DEFAULT_LANGUAGE = "es";
+  static final String DEFAULT_LANGUAGE = "en";
   static final String AUTO_LANGUAGE = "auto";
   static final long DEFAULT_MAX_BYTES = 10L * 1024 * 1024;
   static final long MAX_ALLOWED_BYTES = 25L * 1024 * 1024;
