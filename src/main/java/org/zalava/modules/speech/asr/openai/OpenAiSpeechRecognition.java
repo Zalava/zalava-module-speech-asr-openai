@@ -8,7 +8,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -35,6 +37,23 @@ final class OpenAiSpeechRecognition implements SpeechRecognition, AutoCloseable 
   private static final String APPLICATION_JSON = "application/json";
   private static final String JSON_TEXT_FIELD = "text";
   private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(10);
+  private static final long RETRY_MIN_REMAINING_NANOS = Duration.ofMillis(600).toNanos();
+  private static final long RETRY_BACKOFF_MILLIS = 150L;
+  private static final Set<Integer> RETRYABLE_STATUSES = Set.of(429, 502, 503, 504);
+  private static final Set<String> SILENCE_HALLUCINATIONS =
+      Set.of(
+          "subtítulos realizados por la comunidad de amara org",
+          "subtítulos por la comunidad de amara org",
+          "amara org",
+          "gracias por ver",
+          "gracias por ver el video",
+          "gracias por ver el vídeo",
+          "suscríbete",
+          "thank you for watching",
+          "thanks for watching",
+          "thank you",
+          "you",
+          "mbc 뉴스");
 
   private final OpenAiSpeechRecognitionConfiguration configuration;
   private final SpeechCapabilities capabilities;
@@ -141,10 +160,9 @@ final class OpenAiSpeechRecognition implements SpeechRecognition, AutoCloseable 
     @Override
     public Transcript endInput() {
       byte[] audioBytes;
-      long remainingNanos;
       synchronized (stateLock) {
         ensureActive();
-        remainingNanos = remainingDeadlineNanos();
+        remainingDeadlineNanos();
         if (audioBuffer.size() == 0) {
           throw new SpeechException("Recognition input must not be empty");
         }
@@ -160,9 +178,62 @@ final class OpenAiSpeechRecognition implements SpeechRecognition, AutoCloseable 
               configuration.prompt(),
               selectedFormat,
               audioBytes);
-      HttpRequest httpRequest = buildHttpRequest(multipart, Duration.ofNanos(remainingNanos));
-      HttpResponse<InputStream> response = executeRequest(httpRequest, remainingNanos);
-      return parseResponse(response);
+      return executeWithRetry(multipart);
+    }
+
+    private Transcript executeWithRetry(MultipartTranscriptionBody multipart) {
+      for (int attempt = 0; ; attempt++) {
+        long remainingNanos = remainingDeadlineNanos();
+        HttpRequest httpRequest = buildHttpRequest(multipart, Duration.ofNanos(remainingNanos));
+        try {
+          HttpResponse<InputStream> response = executeRequest(httpRequest, remainingNanos);
+          if (attempt == 0
+              && RETRYABLE_STATUSES.contains(response.statusCode())
+              && prepareRetry()) {
+            closeQuietly(response.body());
+            continue;
+          }
+          return parseResponse(response);
+        } catch (SpeechException exception) {
+          if (attempt == 0
+              && exception.getCause() instanceof IOException
+              && !(exception instanceof SpeechException.DeadlineExceededException)
+              && prepareRetry()) {
+            continue;
+          }
+          throw exception;
+        }
+      }
+    }
+
+    private boolean prepareRetry() {
+      long remaining = deadlineNanos - System.nanoTime();
+      if (isCancelledOrClosed() || remaining <= RETRY_MIN_REMAINING_NANOS) {
+        return false;
+      }
+      try {
+        Thread.sleep(Math.min(RETRY_BACKOFF_MILLIS, TimeUnit.NANOSECONDS.toMillis(remaining) / 4));
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        throw new SpeechException("Recognition request retry was interrupted", interrupted);
+      }
+      return !isCancelledOrClosed();
+    }
+
+    private boolean isCancelledOrClosed() {
+      synchronized (stateLock) {
+        return cancelled || sessionClosed;
+      }
+    }
+
+    private static void closeQuietly(InputStream stream) {
+      if (stream != null) {
+        try {
+          stream.close();
+        } catch (IOException ignored) {
+          // Best-effort drain before retrying transient upstream error.
+        }
+      }
     }
 
     @Override
@@ -221,7 +292,7 @@ final class OpenAiSpeechRecognition implements SpeechRecognition, AutoCloseable 
               .timeout(timeout)
               .header(HEADER_CONTENT_TYPE, multipart.contentType())
               .header(HEADER_ACCEPT, APPLICATION_JSON)
-              .POST(HttpRequest.BodyPublishers.ofByteArray(multipart.payload()));
+              .POST(multipart.bodyPublisher());
       configuration
           .apiKey()
           .ifPresent(key -> builder.header(HEADER_AUTHORIZATION, BEARER_PREFIX + key));
@@ -309,11 +380,29 @@ final class OpenAiSpeechRecognition implements SpeechRecognition, AutoCloseable 
           throw new SpeechException(
               "Speech recognition response did not include a text transcript");
         }
-        return new Transcript(textNode.asString());
+        String trimmed = textNode.asString().trim();
+        return new Transcript(isNoSpeechTranscript(trimmed) ? "" : trimmed);
       } catch (JacksonException exception) {
         throw new SpeechException("Speech recognition returned invalid JSON", exception);
       }
     }
+  }
+
+  static boolean isNoSpeechTranscript(String text) {
+    if (text == null) {
+      return true;
+    }
+    String trimmed = text.trim();
+    if (trimmed.isEmpty() || !trimmed.codePoints().anyMatch(Character::isLetterOrDigit)) {
+      return true;
+    }
+    String normalized =
+        trimmed
+            .toLowerCase(Locale.ROOT)
+            .replaceAll("[\\p{Punct}¡¿…]+", " ")
+            .replaceAll("\\s+", " ")
+            .strip();
+    return SILENCE_HALLUCINATIONS.contains(normalized);
   }
 
   static byte[] readBounded(InputStream input, int maxBytes) throws IOException {

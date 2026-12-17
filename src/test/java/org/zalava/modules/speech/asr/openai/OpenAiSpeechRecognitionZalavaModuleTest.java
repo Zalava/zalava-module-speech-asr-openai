@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -446,6 +447,74 @@ class OpenAiSpeechRecognitionZalavaModuleTest {
       assertThatThrownBy(() -> runSingle(recognition))
           .isInstanceOf(SpeechException.class)
           .hasMessageContaining("text transcript");
+    }
+  }
+
+  @Test
+  void retriesTransientHttp503OnceAndDoesNotRetryAuthFailures() {
+    AtomicInteger attempts = new AtomicInteger();
+    AtomicInteger firstStatus = new AtomicInteger(503);
+    server.createContext(
+        "/v1/audio/transcriptions",
+        exchange -> {
+          int attempt = attempts.incrementAndGet();
+          if (attempt == 1) {
+            writeJson(exchange, firstStatus.get(), "{\"error\":\"busy\"}");
+            return;
+          }
+          writeJson(exchange, 200, "{\"text\":\"Enciende la luz del salón.\"}");
+        });
+
+    ConfigFixture configuration =
+        ConfigFixture.empty().serviceConfiguration(MODULE_ID, Map.of("baseUrl", baseUrl()));
+
+    try (ServiceFixture services = kit.services(configuration)) {
+      SpeechRecognition recognition = services.service(SpeechRecognition.CONTRACT);
+      try (SpeechRecognition.RecognitionSession session =
+          recognition.open(
+              new SpeechRecognition.Request(Set.of(WAV_16K), 1024, Duration.ofSeconds(5)))) {
+        session.acceptChunk(MINIMAL_WAV);
+        assertThat(session.endInput().text()).isEqualTo("Enciende la luz del salón.");
+      }
+      assertThat(attempts.get()).isEqualTo(2);
+
+      attempts.set(0);
+      firstStatus.set(401);
+      assertThatThrownBy(() -> runSingle(recognition))
+          .isInstanceOf(SpeechException.ConfigurationException.class);
+      assertThat(attempts.get()).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void rejectsSilenceHallucinationsAsNoSpeechWhileAcceptingShortUtterances() {
+    AtomicReference<String> transcript =
+        new AtomicReference<>("Subtítulos realizados por la comunidad de Amara.org");
+    server.createContext(
+        "/v1/audio/transcriptions",
+        exchange -> writeJson(exchange, 200, "{\"text\":\"" + transcript.get() + "\"}"));
+
+    ConfigFixture configuration =
+        ConfigFixture.empty().serviceConfiguration(MODULE_ID, Map.of("baseUrl", baseUrl()));
+
+    try (ServiceFixture services = kit.services(configuration)) {
+      SpeechRecognition recognition = services.service(SpeechRecognition.CONTRACT);
+      for (String noise :
+          List.of(
+              "Subtítulos realizados por la comunidad de Amara.org", "Gracias por ver.", "...")) {
+        transcript.set(noise);
+        assertThatThrownBy(() -> runSingle(recognition))
+            .isInstanceOf(SpeechException.class)
+            .hasMessageContaining("no transcript");
+      }
+
+      transcript.set("  Hola  ");
+      try (SpeechRecognition.RecognitionSession session =
+          recognition.open(
+              new SpeechRecognition.Request(Set.of(WAV_16K), 1024, Duration.ofSeconds(5)))) {
+        session.acceptChunk(MINIMAL_WAV);
+        assertThat(session.endInput().text()).isEqualTo("Hola");
+      }
     }
   }
 
