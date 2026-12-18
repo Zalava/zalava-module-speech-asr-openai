@@ -1,7 +1,9 @@
 package org.zalava.modules.speech.asr.openai;
 
 import java.io.ByteArrayOutputStream;
+import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,11 +20,11 @@ final class MultipartTranscriptionBody {
   private static final String CRLF = "\r\n";
 
   private final String boundary;
-  private final byte[] payload;
+  private final List<byte[]> parts;
 
-  private MultipartTranscriptionBody(String boundary, byte[] payload) {
+  private MultipartTranscriptionBody(String boundary, List<byte[]> parts) {
     this.boundary = boundary;
-    this.payload = payload;
+    this.parts = parts;
   }
 
   static MultipartTranscriptionBody build(
@@ -32,22 +34,23 @@ final class MultipartTranscriptionBody {
       SupportedAudioFormat format,
       byte[] audioBytes) {
     String boundary = "----ZalavaAsr" + UUID.randomUUID().toString().replace("-", "");
-    ByteArrayOutputStream out = new ByteArrayOutputStream(audioBytes.length + 512);
-    appendField(out, boundary, FIELD_MODEL, model);
-    appendField(out, boundary, FIELD_RESPONSE_FORMAT, RESPONSE_FORMAT_JSON);
-    language.ifPresent(value -> appendField(out, boundary, FIELD_LANGUAGE, value));
-    prompt.ifPresent(value -> appendField(out, boundary, FIELD_PROMPT, value));
-    appendFile(out, boundary, format, audioBytes);
-    writeUtf8(out, "--" + boundary + "--" + CRLF);
-    return new MultipartTranscriptionBody(boundary, out.toByteArray());
+    ByteArrayOutputStream preamble = new ByteArrayOutputStream(512);
+    appendField(preamble, boundary, FIELD_MODEL, model);
+    appendField(preamble, boundary, FIELD_RESPONSE_FORMAT, RESPONSE_FORMAT_JSON);
+    language.ifPresent(value -> appendField(preamble, boundary, FIELD_LANGUAGE, value));
+    prompt.ifPresent(value -> appendField(preamble, boundary, FIELD_PROMPT, value));
+    appendFileHeader(preamble, boundary, format);
+    byte[] trailer = (CRLF + "--" + boundary + "--" + CRLF).getBytes(StandardCharsets.UTF_8);
+    return new MultipartTranscriptionBody(
+        boundary, List.of(preamble.toByteArray(), audioBytes, trailer));
   }
 
   String contentType() {
     return "multipart/form-data; boundary=" + boundary;
   }
 
-  byte[] payload() {
-    return payload;
+  HttpRequest.BodyPublisher bodyPublisher() {
+    return HttpRequest.BodyPublishers.ofByteArrays(parts);
   }
 
   private static void appendField(
@@ -66,8 +69,8 @@ final class MultipartTranscriptionBody {
             + CRLF);
   }
 
-  private static void appendFile(
-      ByteArrayOutputStream out, String boundary, SupportedAudioFormat format, byte[] audioBytes) {
+  private static void appendFileHeader(
+      ByteArrayOutputStream out, String boundary, SupportedAudioFormat format) {
     writeUtf8(
         out,
         "--"
@@ -83,8 +86,6 @@ final class MultipartTranscriptionBody {
             + format.mediaType()
             + CRLF
             + CRLF);
-    out.writeBytes(audioBytes);
-    writeUtf8(out, CRLF);
   }
 
   private static void writeUtf8(ByteArrayOutputStream out, String text) {

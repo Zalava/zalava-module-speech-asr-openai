@@ -208,6 +208,17 @@ class OpenAiSpeechRecognitionUnitTest {
     assertThat(SupportedAudioFormat.from(new SpeechAudioFormat("aac", "aac", 44_100))).isEmpty();
   }
 
+  @Test
+  void identifiesSilenceHallucinationsAndEmptyTranscripts() {
+    assertThat(OpenAiSpeechRecognition.isNoSpeechTranscript(null)).isTrue();
+    assertThat(OpenAiSpeechRecognition.isNoSpeechTranscript("   ")).isTrue();
+    assertThat(OpenAiSpeechRecognition.isNoSpeechTranscript("...")).isTrue();
+    assertThat(OpenAiSpeechRecognition.isNoSpeechTranscript("Gracias por ver.")).isTrue();
+    assertThat(OpenAiSpeechRecognition.isNoSpeechTranscript("Thank you for watching!")).isTrue();
+    assertThat(OpenAiSpeechRecognition.isNoSpeechTranscript("Enciende la luz")).isFalse();
+    assertThat(OpenAiSpeechRecognition.isNoSpeechTranscript("Hola")).isFalse();
+  }
+
   private static ZalavaServiceFactoryContext context(
       Map<String, Object> configuration, FactorySecretAccess secrets) {
     return new ZalavaServiceFactoryContext(
