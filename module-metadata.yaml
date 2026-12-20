@@ -1,14 +1,14 @@
 schemaVersion: 1
 modules:
   - moduleId: zalava-module-speech-asr-openai
-    version: 0.1.0-alpha.2
+    version: 0.1.0-alpha.3
     displayName: OpenAI-Compatible Speech Recognition
     description: Bounded speech-to-text recognition targeting OpenAI-compatible /v1/audio/transcriptions endpoints (OpenAI Cloud or local Speaches).
     supportUrl: https://github.com/Zalava/zalava-module-speech-asr-openai
     artifact:
       groupId: org.zalava.modules
       artifactId: zalava-module-speech-asr-openai
-      version: 0.1.0-alpha.2
+      version: 0.1.0-alpha.3
     source:
       repository: https://github.com/Zalava/zalava-module-speech-asr-openai.git
       license: Apache-2.0
